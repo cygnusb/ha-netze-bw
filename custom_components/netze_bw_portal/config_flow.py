@@ -12,7 +12,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import (
     NetzeBwPortalApiClient,
@@ -59,7 +59,9 @@ class NetzeBwPortalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_auth"
 
         if user_input is not None and not errors:
-            session = async_get_clientsession(self.hass)
+            # The portal login lives in cookies. A private session keeps an already
+            # configured account from answering for the one being added.
+            session = async_create_clientsession(self.hass, auto_cleanup=False)
             client = NetzeBwPortalApiClient(
                 session=session,
                 username=username,
@@ -78,7 +80,10 @@ class NetzeBwPortalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception:
                 _LOGGER.exception("Unexpected error during config flow")
                 errors["base"] = "unknown"
-            else:
+            finally:
+                session.detach()
+
+            if not errors:
                 await self.async_set_unique_id(account_sub)
                 self._abort_if_unique_id_configured()
 

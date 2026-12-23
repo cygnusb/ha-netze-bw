@@ -82,6 +82,24 @@ HA_VERSION = (MAJOR_VERSION, MINOR_VERSION)
 HISTORY_INTERVALS = (MEASUREMENT_FILTER_DAY, MEASUREMENT_FILTER_HOUR, MEASUREMENT_FILTER_15MIN)
 
 
+class _SharedHistoryStore:
+    """History metadata of all config entries, which share one storage file."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self.data: dict[str, Any] | None = None
+
+    async def async_load(self) -> dict[str, Any]:
+        """Return the one shared dict, reading the file only once."""
+        if self.data is None:
+            stored = await self.store.async_load()
+            # Another entry may have finished loading while this one waited.
+            if self.data is None:
+                self.data = stored if isinstance(stored, dict) else {}
+                self.data.setdefault("entries", {})
+        return self.data
+
+
 class NetzeBwPortalHistoryManager:
     """Manage local history metadata and recorder exports."""
 
@@ -89,16 +107,15 @@ class NetzeBwPortalHistoryManager:
         self.hass = hass
         self.entry_id = entry_id
         self.api = api
-        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._shared: _SharedHistoryStore = hass.data.setdefault(
+            STORAGE_KEY, _SharedHistoryStore(hass)
+        )
+        self._store = self._shared.store
         self._data: dict[str, Any] = {"entries": {}}
 
     async def async_initialize(self) -> None:
-        """Load persisted metadata, migrating from v1 if needed."""
-        stored = await self._store.async_load()
-        if isinstance(stored, dict):
-            self._data = stored
-        # Ensure structure exists
-        self._data.setdefault("entries", {})
+        """Load the persisted metadata shared by all entries."""
+        self._data = await self._shared.async_load()
 
     # ------------------------------------------------------------------
     # Public update entry point

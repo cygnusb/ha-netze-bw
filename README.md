@@ -146,6 +146,12 @@ Configured during initial setup (and adjustable later via **Configure**):
 
 All options can be changed at any time by clicking **Configure** on the integration card.
 
+## Multiple Portal Accounts
+
+If consumption and feed-in of your meter are registered under two different `meine.netze-bw.de` accounts, add the integration once per account: **Settings → Devices & Services → Netze BW Portal → Add service**. Each account keeps its own login and options.
+
+If one account reports both directions of the same installation, deselect that installation in the other account. Otherwise both accounts write to the same devices and statistics.
+
 ## Debug Logging
 
 ```yaml

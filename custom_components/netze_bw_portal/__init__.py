@@ -27,14 +27,16 @@ class NetzeBwPortalRuntimeData:
 async def async_setup_entry(hass: HomeAssistant, entry: NetzeBwPortalConfigEntry) -> bool:
     """Set up Netze BW Portal from a config entry."""
     from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+    from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
     from .api import NetzeBwPortalApiClient
     from .const import PLATFORMS
     from .coordinator import NetzeBwPortalCoordinator
     from .history import NetzeBwPortalHistoryManager
 
-    session = async_get_clientsession(hass)
+    # The portal login lives in cookies, so every account needs its own session.
+    # Home Assistant detaches it when the entry is unloaded.
+    session = async_create_clientsession(hass)
     client = NetzeBwPortalApiClient(
         session=session,
         username=entry.data[CONF_USERNAME],
