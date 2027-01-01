@@ -5,3 +5,4 @@ har/
 .venv/
 .idea/
 .claude/
+.venv-ha/

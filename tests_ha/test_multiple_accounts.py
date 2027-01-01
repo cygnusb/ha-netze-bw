@@ -1,7 +1,4 @@
-"""Two portal accounts side by side in a real Home Assistant core (issue #14).
-
-Needs pytest-homeassistant-custom-component; skipped without it.
-"""
+"""Two portal accounts side by side in a real Home Assistant core (issue #14)."""
 
 from __future__ import annotations
 
@@ -9,8 +6,6 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
-
-pytest.importorskip("pytest_homeassistant_custom_component")
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
@@ -190,3 +185,22 @@ async def test_history_metadata_of_both_entries_survives(
         await manager._store.async_save(manager._data)
 
     assert set(hass_storage[STORAGE_KEY]["data"]["entries"]) == {"old", "one", "two"}
+
+
+async def test_sensors_and_options_dialog(hass) -> None:
+    entry = await _add_account(hass, FEEDIN_USER)
+    states = [
+        state for state in hass.states.async_all("sensor") if "direction" in state.attributes
+    ]
+    assert {state.attributes["direction"] for state in states} == {"FEEDIN"}
+    assert any(state.state == "2.0" for state in states)  # the total reading
+
+    dialog = await hass.config_entries.options.async_init(entry.entry_id)
+    assert dialog["type"] is FlowResultType.FORM
+    assert not dialog["errors"]
+    options = {**entry.options, "history_backfill_days": 7}
+    result = await hass.config_entries.options.async_configure(dialog["flow_id"], options)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["history_backfill_days"] == 7
+    assert entry.state is ConfigEntryState.LOADED

@@ -13,7 +13,10 @@ on:
     paths-ignore:
       - "docs/**"
       - "**.md"
+  workflow_dispatch:
   schedule:
+    # Also picks up new Home Assistant releases and betas through the `latest`
+    # and `beta` test jobs. A failing scheduled run notifies the owner.
     - cron: "0 0 * * 1"
 
 concurrency:
@@ -42,3 +45,94 @@ jobs:
 
       - name: Hassfest
         uses: home-assistant/actions/hassfest@master
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r tests/requirements.txt
+      - run: python -m pytest tests -v
+
+  tests-homeassistant:
+    # pytest-homeassistant is Home Assistant's own test package. It pins the core
+    # of the same version and exists since 2026.12. The minimum version uses the
+    # community predecessor pytest-homeassistant-custom-component.
+    name: Home Assistant ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    # A broken beta must not block a pull request, but it fails the weekly run.
+    continue-on-error: ${{ matrix.beta == true && github.event_name != 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The minimum from hacs.json.
+          - label: 2025.1 (minimum)
+            python: "3.13"
+            package: pytest-homeassistant-custom-component==0.13.201
+            # Newer versions start a background thread that the test package rejects.
+            extra: "pycares<4.9"
+          - label: latest
+            python: "3.14"
+            package: pytest-homeassistant
+            check_latest: true
+          # A pre-release in the specifier lets pip consider betas of this
+          # package. Outside a beta phase this tests the same as `latest`.
+          - label: beta
+            python: "3.14"
+            package: pytest-homeassistant>=2026.12.0b0
+            beta: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install Home Assistant
+        run: pip install "$PACKAGE" ${EXTRA:+"$EXTRA"}
+        env:
+          PACKAGE: ${{ matrix.package }}
+          EXTRA: ${{ matrix.extra }}
+
+      - name: Show the tested version
+        run: |
+          version="$(python -c 'from homeassistant.const import __version__ as v; print(v)')"
+          echo "Home Assistant $version" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # respx's pytest plugin imports httpx too early for Home Assistant 2027.1.
+      - run: python -m pytest tests_ha -v -p no:respx
+
+      - name: Check that the newest Home Assistant was tested
+        # pip silently picks an older core if the Python version above is too old.
+        # A warning on pull requests, a failure in the weekly run.
+        if: matrix.check_latest
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          from homeassistant.const import __version__ as tested
+
+          try:
+              with urllib.request.urlopen(
+                  "https://pypi.org/pypi/homeassistant/json", timeout=30
+              ) as response:
+                  newest = json.load(response)["info"]["version"]
+          except OSError as err:
+              print(f"::warning::Could not ask PyPI for the newest release: {err}")
+              raise SystemExit(0) from None
+
+          if tested.split(".")[:2] != newest.split(".")[:2]:
+              print(f"::warning::Tested Home Assistant {tested}, newest release is {newest}")
+              raise SystemExit(os.environ["GITHUB_EVENT_NAME"] == "schedule")
+          print(f"Tested Home Assistant {tested}, newest release is {newest}")
+          PY
