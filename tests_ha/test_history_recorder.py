@@ -1,7 +1,4 @@
-"""End-to-end check of issue #9 against a real HA recorder.
-
-Needs pytest-homeassistant-custom-component; skipped without it.
-"""
+"""End-to-end check of issue #9 against a real HA recorder."""
 
 from __future__ import annotations
 
@@ -10,16 +7,12 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
-
-pytest.importorskip("pytest_homeassistant_custom_component")
+from _harness import async_wait_recording_done
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     statistics_during_period,
-)
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
 )
 
 from custom_components.netze_bw_portal import history as history_mod
